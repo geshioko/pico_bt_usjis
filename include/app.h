@@ -34,3 +34,6 @@ void app_on_disconnected(void);
 
 // LED helpers
 void led_activity(void);
+
+// How long BOOTSEL has been held down (debounced), 0 while it is up
+uint32_t app_bootsel_held_ms(uint32_t now);

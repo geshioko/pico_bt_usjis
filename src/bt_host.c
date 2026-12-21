@@ -9,6 +9,7 @@
 #include "btstack.h"
 #include "btstack_tlv.h"
 #include "config.h"
+#include "display.h"
 #include "key_convert.h"
 #include "usb_hid.h"
 
@@ -801,6 +802,7 @@ static void sm_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t* pa
         case SM_EVENT_PASSKEY_DISPLAY_NUMBER:
             printf("Passkey: %06lu - type it on the keyboard and press Enter\n",
                    (unsigned long)sm_event_passkey_display_number_get_passkey(packet));
+            display_show_passkey(sm_event_passkey_display_number_get_passkey(packet));
             break;
         case SM_EVENT_PAIRING_COMPLETE:
             if (ble_phase != LE_W4_PAIRING) break;
@@ -987,6 +989,7 @@ static void hci_event_handler(uint8_t packet_type, uint16_t channel, uint8_t* pa
         case HCI_EVENT_USER_PASSKEY_NOTIFICATION:
             printf("Passkey: %06lu - type it on the keyboard and press Enter\n",
                    (unsigned long)hci_event_user_passkey_notification_get_numeric_value(packet));
+            display_show_passkey(hci_event_user_passkey_notification_get_numeric_value(packet));
             break;
 
         case GAP_EVENT_INQUIRY_RESULT:

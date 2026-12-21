@@ -35,6 +35,7 @@ set(US2JIS_SOURCES
     src/usb_hid.c
     src/usb_descriptors.c
     src/cdc_stdio.c
+    src/display.c
 )
 
 add_executable(pico_bt_usjis ${US2JIS_SOURCES})
@@ -65,6 +66,7 @@ target_include_directories(pico_bt_usjis PRIVATE ${CMAKE_CURRENT_LIST_DIR}/inclu
 target_link_libraries(pico_bt_usjis PRIVATE
     pico_stdlib
     pico_unique_id
+    hardware_i2c
     # CYW43 in polling mode: BTstack, TinyUSB and the app all run in the main loop,
     # so no locking is needed between Bluetooth callbacks and USB report sending.
     pico_cyw43_arch_poll

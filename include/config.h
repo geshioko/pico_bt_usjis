@@ -76,6 +76,45 @@
 #define LED_RECONNECT_PERIOD_MS 1500  // waiting for the saved keyboard: short flash every 1.5 s
 #define LED_RECONNECT_ON_MS 100
 
+// === OLED status display (optional) ===
+// SSD1306 128x64 on I2C (address 0x3C or 0x3D). It is looked for at boot;
+// without one nothing changes. The I2C block follows from the pins
+// (GP4/GP5 = I2C0).
+#ifndef OLED_I2C_SDA_PIN
+#define OLED_I2C_SDA_PIN 4
+#endif
+#ifndef OLED_I2C_SCL_PIN
+#define OLED_I2C_SCL_PIN 5
+#endif
+#define OLED_I2C_BAUD 400000
+#ifndef OLED_ROTATE_180
+#define OLED_ROTATE_180 0  // 1 = turn the picture upside down
+#endif
+#define OLED_CONTRAST 0x40      // 0x00-0xFF (lower = dimmer, slower burn-in)
+#define OLED_CONTRAST_DIM 0x01  // contrast while dimmed
+// Burn-in protection. Activity = a key press or a change on the screen
+// (mode, connection, USB). 0 = never.
+#ifndef OLED_DIM_MS
+#define OLED_DIM_MS 30000  // dim after this long without activity
+#endif
+#ifndef OLED_OFF_MS
+#define OLED_OFF_MS 300000  // switch off after this long without activity (5 minutes)
+#endif
+#ifndef OLED_SHIFT_MS
+#define OLED_SHIFT_MS 60000  // while on, move the picture by a pixel this often
+#endif
+#ifndef OLED_MODE_DRIFT_MS
+#define OLED_MODE_DRIFT_MS 500  // while on, move the mode text (top) by a pixel this often
+#endif
+// Keyboard and USB connected this long: the details below the mode slide away
+// and a typing graph is shown instead (0 = always show the details)
+#ifndef OLED_INFO_HIDE_MS
+#define OLED_INFO_HIDE_MS 10000
+#endif
+#ifndef OLED_WAVE_STEP_MS
+#define OLED_WAVE_STEP_MS 150  // the typing graph moves by a pixel this often
+#endif
+
 // Small delay to stabilize modifier transitions on Windows
 #define MODIFIER_SETTLE_DELAY_MS 5
 // How long the Hankaku/Zenkaku key is held for Ctrl+Space

@@ -9,7 +9,7 @@
 //   cyw43_arch_poll()  - BTstack / CYW43 events (calls into bt_host.c)
 //   tud_task()         - TinyUSB device stack
 //   usb_hid_task()     - sends queued keyboard / mouse reports
-//   every 10 ms        - state timeouts, BOOTSEL
+//   every 10 ms        - state timeouts, BOOTSEL, OLED
 //   LED patterns
 
 #include <stdio.h>
@@ -18,6 +18,7 @@
 #include "bt_host.h"
 #include "cdc_stdio.h"
 #include "config.h"
+#include "display.h"
 #include "hardware/structs/ioqspi.h"
 #include "hardware/structs/sio.h"
 #include "hardware/sync.h"
@@ -101,8 +102,10 @@ static void celebration_blinks(int count) {
 /**
  * Brief LED pulse to indicate keyboard activity (BLINK_MODE only): a flash
  * while the LED is off when connected, a brief off with LED_ON_WHEN_CONNECTED.
+ * Also wakes the OLED.
  */
 void led_activity(void) {
+    display_wake();
     if (BLINK_MODE && led.celebration_blinks == 0 &&
         (connection_state == CLASSIC_CONNECTED || connection_state == BLE_CONNECTED)) {
         led_write(!LED_ON_WHEN_CONNECTED);
@@ -428,6 +431,13 @@ static bool bootsel_debounced(uint32_t now) {
     return stable;
 }
 
+static bool bootsel_pressed = false;  // debounced
+static uint32_t bootsel_press_start = 0;
+
+uint32_t app_bootsel_held_ms(uint32_t now) {
+    return bootsel_pressed ? now - bootsel_press_start : 0;
+}
+
 /**
  * BOOTSEL
  *   short press + release: next conversion mode (None -> US2JIS -> JIS2US -> None),
@@ -435,16 +445,14 @@ static bool bootsel_debounced(uint32_t now) {
  *   hold BOOTSEL_LONG_PRESS_MS: forget the saved keyboard and start pairing
  */
 static void handle_bootsel_button(uint32_t now) {
-    static bool pressed = false;
     static bool long_press_handled = false;
-    static uint32_t press_start = 0;
 
     if (bootsel_debounced(now)) {
-        if (!pressed) {
-            pressed = true;
+        if (!bootsel_pressed) {
+            bootsel_pressed = true;
             long_press_handled = false;
-            press_start = now;
-        } else if (!long_press_handled && now - press_start >= BOOTSEL_LONG_PRESS_MS) {
+            bootsel_press_start = now;
+        } else if (!long_press_handled && now - bootsel_press_start >= BOOTSEL_LONG_PRESS_MS) {
             long_press_handled = true;
             printf("\nBOOTSEL held - forgetting the keyboard\n");
             enter_pairing_mode();
@@ -452,8 +460,8 @@ static void handle_bootsel_button(uint32_t now) {
         }
         return;
     }
-    if (!pressed) return;
-    pressed = false;
+    if (!bootsel_pressed) return;
+    bootsel_pressed = false;
     if (long_press_handled) return;
 
     kc_mode_t mode = (kc_mode_t)((kc_get_mode() + 1) % KC_MODE_COUNT);
@@ -476,6 +484,7 @@ int main(void) {
         printf("CYW43 init failed\n");
         while (true) tud_task();
     }
+    display_init();  // OLED (optional)
     led_write(false);
     led_flush();
 
@@ -511,6 +520,7 @@ int main(void) {
             last_tick = now;
             handle_state_timeouts(now);
             handle_bootsel_button(now);
+            display_task(now);
         }
         handle_led_patterns(now);
         led_flush();
