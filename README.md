@@ -3,371 +3,203 @@
 [![Build](https://github.com/geshioko/pico_bt_usjis/actions/workflows/build.yml/badge.svg)](https://github.com/geshioko/pico_bt_usjis/actions/workflows/build.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Use a **US-layout Bluetooth keyboard on a computer set to the Japanese (JIS)
-layout** (or a JIS keyboard on a computer set to the US layout). A Raspberry
-Pi Pico W / Pico 2 W connects to the keyboard over Bluetooth (Classic or BLE)
-and shows up on the computer as a USB keyboard, converting every symbol key so
-that what you type matches the key caps. A short press of the BOOTSEL button
-switches between no conversion, US → JIS and JIS → US.
+US 配列の Bluetooth キーボードを、日本語 (JIS) 配列に設定した PC でキートップどおりに使うための Raspberry Pi Pico W / Pico 2 W 用ファームウェアです。逆の組み合わせ (JIS 配列のキーボードと US 配列の PC) にも対応しています。
 
-> **日本語での概要**
-> US 配列の Bluetooth キーボードを、日本語 (JIS) 配列に設定した PC でそのまま使うための
-> Raspberry Pi Pico W / Pico 2 W 用ファームウェアです。Pico W が Bluetooth (Classic / BLE)
-> でキーボードとつながり、USB キーボードとして PC に入力します。その際、記号キーを
-> JIS 配列用のキーコードに変換するので、キートップどおりの文字が入力されます。
-> 逆向き (JIS 配列のキーボードを US 配列に設定した PC で使う) の変換もできます。
-> BOOTSEL ボタンを押すたびに 変換なし → US→JIS → JIS→US と切り替わり、選んだモードは
-> 保存されます (最初は変換なし)。US→JIS のときは Ctrl+Space で IME の切り替え
-> (半角/全角) もできます。一度ペアリングすれば、以後は自動で再接続します。
-> BOOTSEL ボタンを 3 秒長押しすると再ペアリングできます。
->
-> もともとは、リモートデスクトップで日本語 (JIS) 配列に設定された PC へ、英語 (US) 配列の
-> キーボードから正しく入力するために作りました。
+もともとは、リモートデスクトップ先の JIS 配列の PC に US 配列のキーボードで入力するために作りました。接続先 PC の設定を変える必要はありません。
 
-## Background
+<details>
+<summary>English summary</summary>
 
-This project was made to type on a **remote desktop whose PC is set to the
-Japanese (JIS) keyboard layout, using an English (US) keyboard**.
+Firmware for the Raspberry Pi Pico W / Pico 2 W. It connects to a Bluetooth
+keyboard (Classic or BLE), shows up on the computer as a USB keyboard and
+converts the symbol keys, so that a US keyboard types what its key caps show on
+a computer set to the Japanese (JIS) layout (US2JIS), or a JIS keyboard on a
+computer set to US (JIS2US).
 
-Remote desktop sends the *positions* of the keys pressed, and the remote PC
-turns them into characters with its own layout. With a US keyboard and a JIS
-remote PC, the symbol keys come out wrong: Shift+2 types `"` instead of `@`,
-`[` types `@`, and so on. Changing the layout of the remote PC is not always
-possible or wanted.
+- **Flash**: download the UF2 for your board from [Releases](https://github.com/geshioko/pico_bt_usjis/releases), hold BOOTSEL while plugging in the Pico and copy the file to the drive that appears.
+- **Pair**: put the keyboard in pairing mode (PIN: `0000` + Enter). It reconnects by itself afterwards.
+- **BOOTSEL**: a short press switches None → US2JIS → JIS2US → None (the LED blinks 1 / 2 / 3 times; the mode is saved). Hold it for 3 s to forget the keyboard and pair again.
 
-The Pico sits between the keyboard and the PC running the remote desktop
-client and sends the JIS key for every US symbol. The remote PC then types
-exactly what is printed on the US key caps, without changing any settings.
-The same works for a local PC set to the JIS layout.
+</details>
 
-## Features
+## 変換モード
 
-- **BT Classic and BLE keyboards** – tries Classic first, then BLE (configurable)
-- **US → JIS conversion** – symbols such as `@`, `^`, `_`, `=`, `[`, `]`, `\`, `|`, `:`, `'` and `~` land on the right JIS keys, including the JIS-only RO (0x87) and YEN (0x89) keys
-- **JIS → US conversion** – the reverse, for a JIS keyboard on a computer set to the US layout
-- **Conversion modes on the BOOTSEL button** – none, US → JIS or JIS → US, remembered in flash
-- **IME toggle** – Ctrl+Space sends Hankaku/Zenkaku (US → JIS mode)
-- **Pair once** – the keyboard is remembered in flash and reconnects by itself after a disconnect, keyboard sleep or a power cycle
-- **Re-pairing with the BOOTSEL button** – hold it for 3 seconds to forget the keyboard and pair a new one
-- **Status LED** and a **USB serial log**
+| モード | キーボード | PC のキーボード配列 |
+| --- | --- | --- |
+| 変換なし (初期設定) | どれでも | どれでも |
+| US2JIS | US 配列 | 日本語 (JIS) |
+| JIS2US | JIS 配列 | US |
 
-## Hardware
+- US2JIS では **Ctrl+Space** で IME を切り替えます (半角/全角キーを送ります)。
+- Ctrl を押している間は変換しません。ショートカットはキーの位置どおりに使えます。
+- 何がどう変わるかは [変換表](#変換表) を見てください。
 
-- Raspberry Pi **Pico W** or **Pico 2 W** (the on-board CYW43 chip provides Bluetooth)
-- A US-layout Bluetooth keyboard (BT Classic or BLE)
-- A computer with the keyboard layout set to **Japanese (JIS)**
-- A micro-USB cable that carries data (a charge-only cable will not work)
+## 必要なもの
 
-For JIS → US: a JIS-layout Bluetooth keyboard and a computer set to the US layout.
+- Raspberry Pi **Pico W** または **Pico 2 W**
+- Bluetooth キーボード (Classic / BLE どちらでも)
+- データ通信できる micro-USB ケーブル (給電と通信をこの 1 本で行います)
 
-### Connection
+### なぜ Pico W なのか
 
-```text
-┌─────────────────────┐                ┌─────────────────────┐              ┌─────────────────────┐
-│ US-layout           │   Bluetooth    │ Raspberry Pi        │     USB      │ Computer            │
-│ Bluetooth keyboard  │ ─ ─ ─ ─ ─ ─ ─▶ │ Pico W / Pico 2 W   │ ───────────▶ │ keyboard layout:    │
-│ (Classic or BLE)    │   (wireless)   │                     │ power + data │ Japanese (JIS)      │
-└─────────────────────┘                └─────────────────────┘              └─────────────────────┘
-```
+- **BT Classic と BLE の両方に対応**: Pico W / Pico 2 W の無線チップ (CYW43439) は両方を扱えます。Classic にしか対応していない古いキーボードも、BLE にしか対応していないキーボードもつなげます。
+- **USB キーボードになれる**: USB デバイス機能があるので、PC からは普通の USB キーボードに見えます。PC にソフトを入れたり設定を変えたりする必要はなく、PC に Bluetooth がなくても使えます。
+- この 2 つを両方満たすボードは意外と少ないです。たとえば ESP32 は Classic と BLE に対応していますが USB キーボードになれません。ESP32-S3 や nRF52840 は USB キーボードになれますが、Bluetooth は BLE だけです。
+- 安くて手に入りやすいのも理由です。
 
-The USB cable is the only wire: it powers the Pico, and the Pico shows up on
-the computer as a USB keyboard (plus a mouse and a serial port for the log).
-The keyboard connects over Bluetooth.
+## 使い方
 
-**Optional: serial log over UART.** The log is also available on the USB
-serial port, so this is only needed for debugging without USB, e.g. with a
-3.3 V USB-serial adapter:
+1. **書き込み**: [Releases](https://github.com/geshioko/pico_bt_usjis/releases) から `pico_bt_usjis-pico_w.uf2` (Pico W) か `pico_bt_usjis-pico2_w.uf2` (Pico 2 W) をダウンロードします。BOOTSEL ボタンを押したまま Pico を PC につなぎ、表示されたドライブにコピーします。
+2. **ペアリング**: キーボードをペアリングモードにします。PIN を求められたら、キーボードで `0000` + Enter を入力します。つながると LED が 3〜4 回点滅して消えます。
+3. **モード選択**: BOOTSEL ボタンを短く押して変換モードを選びます。選んだモードは保存されます。
 
-```text
-Pico W / Pico 2 W                USB-serial adapter (3.3 V logic)
-pin 1  GP0 (UART0 TX)  ───────▶  RX
-pin 3  GND             ────────  GND
-                                 115200 baud, 8N1
-```
+一度ペアリングすれば、次からはキーボードのキーを押すだけで自動的に再接続します。
 
-## Quick Start
+### BOOTSEL ボタン
 
-1. Download `pico_bt_usjis-pico_w.uf2` (Pico W) or
-   `pico_bt_usjis-pico2_w.uf2` (Pico 2 W) from the
-   [Releases](https://github.com/geshioko/pico_bt_usjis/releases) page,
-   or [build it yourself](#building-from-source).
-2. Hold **BOOTSEL** while plugging the Pico into your computer, then copy the
-   UF2 file to the `RPI-RP2` / `RP2350` drive.
-3. Put the keyboard in **pairing mode**. The Pico finds it and connects
-   (see [Usage](#usage)).
-4. Choose the conversion with **BOOTSEL** (it starts with no conversion):
-   press it twice for US → JIS. The choice is remembered.
+| 操作 | 動作 |
+| --- | --- |
+| 短く押す | 変換モードを 変換なし → US2JIS → JIS2US → 変換なし の順に切り替える (LED が 1 / 2 / 3 回点滅) |
+| 3 秒長押し | 記憶したキーボードを消去して、ペアリングをやり直す (LED が 5 回点滅)。変換モードは残る |
 
-## Building from Source
+### LED
 
-The firmware uses only the [Raspberry Pi Pico SDK](https://github.com/raspberrypi/pico-sdk)
-(2.x) and the libraries that come with it: BTstack, TinyUSB and the CYW43 driver.
+| LED | 状態 |
+| --- | --- |
+| ゆっくり点滅 (1 秒) | キーボードを探している |
+| 速い点滅 | キーボードに接続している |
+| 1.5 秒ごとに短く光る | 記憶したキーボードの再接続を待っている |
+| とてもゆっくり点滅 (2 秒) | 見つからなかった (5 秒後にもう一度探す) |
+| 消灯 | 接続済み |
+| 3 / 4 回点滅 | Classic / BLE で接続した |
+| 1 / 2 / 3 回点滅 | 変換モードが 変換なし / US2JIS / JIS2US になった |
+| 5 回点滅 | ペアリング情報を消去した |
 
-**VS Code**: open the folder with the
-[Raspberry Pi Pico extension](https://marketplace.visualstudio.com/items?itemName=raspberry-pi.raspberry-pi-pico)
-and run *Compile Project*. The extension installs SDK 2.2.0 and the toolchain.
+## 変換表
 
-**Command line**: needs CMake ≥ 3.13, `arm-none-eabi-gcc` and the Pico SDK.
-If the VS Code extension is installed, the SDK and the toolchain under
-`~/.pico-sdk` are found automatically; otherwise set `PICO_SDK_PATH`.
+表にないキー (英字、数字、`! # $ %` など) はそのまま送ります。
+
+<details>
+<summary>US2JIS (US 配列のキーボード、JIS 配列の PC)</summary>
+
+| 文字 | キーボードで押すキー | PC に送るキー |
+| --- | --- | --- |
+| `@` | Shift+`2` | `@` |
+| `^` | Shift+`6` | `^` |
+| `&` | Shift+`7` | Shift+`6` |
+| `*` | Shift+`8` | Shift+`:` |
+| `(` | Shift+`9` | Shift+`8` |
+| `)` | Shift+`0` | Shift+`9` |
+| `_` | Shift+`-` | Shift+`ろ` |
+| `=` | `=` | Shift+`-` |
+| `+` | Shift+`=` | Shift+`;` |
+| `[` `{` | `[` / Shift+`[` | `[` / Shift+`[` (キーの位置が違う) |
+| `]` `}` | `]` / Shift+`]` | `]` / Shift+`]` (キーの位置が違う) |
+| `\` | `\` | `ろ` |
+| `\|` | Shift+`\` | Shift+`¥` |
+| `:` | Shift+`;` | `:` |
+| `'` | `'` | Shift+`7` |
+| `"` | Shift+`'` | Shift+`2` |
+| `` ` `` | `` ` `` | Shift+`@` |
+| `~` | Shift+`` ` `` | Shift+`^` |
+
+</details>
+
+<details>
+<summary>JIS2US (JIS 配列のキーボード、US 配列の PC)</summary>
+
+| 文字 | キーボードで押すキー | PC に送るキー |
+| --- | --- | --- |
+| `"` | Shift+`2` | Shift+`'` |
+| `&` | Shift+`6` | Shift+`7` |
+| `'` | Shift+`7` | `'` |
+| `(` | Shift+`8` | Shift+`9` |
+| `)` | Shift+`9` | Shift+`0` |
+| (なし) | Shift+`0` | 何も送らない |
+| `=` | Shift+`-` | `=` |
+| `^` | `^` | Shift+`6` |
+| `~` | Shift+`^` | Shift+`` ` `` |
+| `¥` (`\` になる) | `¥` | `\` |
+| `\|` | Shift+`¥` | Shift+`\` |
+| `@` | `@` | Shift+`2` |
+| `` ` `` | Shift+`@` | `` ` `` |
+| `[` `{` | `[` / Shift+`[` | `[` / Shift+`[` (キーの位置が違う) |
+| `]` `}` | `]` / Shift+`]` | `]` / Shift+`]` (キーの位置が違う) |
+| `+` | Shift+`;` | Shift+`=` |
+| `:` | `:` | Shift+`;` |
+| `*` | Shift+`:` | Shift+`8` |
+| `\` | `ろ` | `\` |
+| `_` | Shift+`ろ` | Shift+`-` |
+
+半角/全角・変換・無変換・かなキーはそのまま送ります (US 配列の PC では、半角/全角キーで `` ` `` が入力されます)。
+
+</details>
+
+HID の usage コードは [`src/key_convert.c`](src/key_convert.c) の変換表にあります。
+
+## トラブルシューティング
+
+- **キーボードが見つからない**: LED がゆっくり点滅している間に、キーボードをペアリングモードにしてください。以前ペアリングしたキーボードなら、先に BOOTSEL を 3 秒長押しします。
+- **再接続しない**: キーボードのキーを押してください。その間に別の機器とペアリングしていたら、BOOTSEL を長押ししてペアリングし直します。
+- **記号がおかしい**: 変換モードと PC のキーボード配列が [変換モード](#変換モード) の表どおりか確認してください。
+- **キーが押しっぱなしになった**: Pico を挿し直してください。
+- **ログを見たい**: Pico は USB シリアルポートとしても見えます (ボーレートは任意)。UART0 (GP0 = TX、115200 baud) にも出ます。電源を入れてから 3 秒待って動き始めるので、その間にシリアルモニターを開いてください。
+
+## 設定
+
+[`include/config.h`](include/config.h) を変更してビルドし直します。
+
+| 設定 | 初期値 | 内容 |
+| --- | --- | --- |
+| `DEFAULT_CONVERT_MODE` | `KC_MODE_NONE` | 最初の変換モード (`KC_MODE_US2JIS` / `KC_MODE_JIS2US` も可) |
+| `SCAN_MODE` | `SCAN_MODE_BOTH` | `SCAN_MODE_BOTH` は Classic を 10 秒、次に BLE を 15 秒探す。`SCAN_MODE_BT_CLASSIC` / `SCAN_MODE_BLE` で片方だけ |
+| `LED_ON_WHEN_CONNECTED` | `0` | `1` で接続中は LED を点灯 |
+| `BLINK_MODE` | `0` | `1` でキーを押すたびに LED を一瞬光らせる |
+| `DEBUG_MODE` | `0` | `1` でキー入力の詳細もログに出す |
+| `BOOTSEL_LONG_PRESS_MS` | `3000` | 長押しと判定する時間 |
+
+USB の VID/PID、各種タイミングも `config.h` にあります。
+
+## ビルド
+
+[Raspberry Pi Pico SDK](https://github.com/raspberrypi/pico-sdk) 2.x を使います。VS Code なら [Raspberry Pi Pico 拡張機能](https://marketplace.visualstudio.com/items?itemName=raspberry-pi.raspberry-pi-pico) でフォルダーを開き、*Compile Project* を実行するだけです (SDK も自動で入ります)。
+
+コマンドラインの場合:
 
 ```bash
-git clone https://github.com/geshioko/pico_bt_usjis.git
-cd pico_bt_usjis
-
-# Pico W  -> build/pico_bt_usjis.uf2
+# Pico W -> build/pico_bt_usjis.uf2
 cmake -S . -B build
 cmake --build build -j
 
-# Pico 2 W -> build-pico2_w/pico_bt_usjis.uf2
-# (a build directory is for one board only, so use a separate one)
+# Pico 2 W -> build-pico2_w/pico_bt_usjis.uf2 (ビルドディレクトリを分ける)
 cmake -S . -B build-pico2_w -DPICO_BOARD=pico2_w
 cmake --build build-pico2_w -j
 ```
 
-Add `-G Ninja` to the first `cmake` command to build with Ninja (it must be on
-`PATH`; the VS Code extension keeps its copy in `~/.pico-sdk/ninja/`).
+SDK が `~/.pico-sdk` (VS Code 拡張機能の場所) 以外にあるときは `PICO_SDK_PATH` を設定してください。[picotool](https://github.com/raspberrypi/picotool) があれば、`picotool load -x build/pico_bt_usjis.uf2 -f` で BOOTSEL を押さずに書き込めます。
 
-To flash without the BOOTSEL drive, use
-[picotool](https://github.com/raspberrypi/picotool):
-`picotool load -x build/pico_bt_usjis.uf2 -f`
-(`-f` reboots a running Pico into BOOTSEL mode first, `-x` starts the program afterwards).
+## 仕組み
 
-## Usage
+BTstack でキーボードの入力を受け取り、`key_convert` で変換して、TinyUSB で USB キーボードとして送ります。すべて 1 つのメインループで動きます。
 
-### First Pairing
-
-1. Plug the Pico into the computer. The LED blinks slowly while it scans.
-2. Put the keyboard in **pairing mode**.
-3. The LED blinks fast while connecting. If the keyboard asks for a PIN, type
-   `0000` + Enter on it. If a passkey appears in the [serial log](#serial-log),
-   type that + Enter.
-4. When the keyboard is connected, the LED blinks quickly 3 or 4 times and then
-   goes off. From now on it is the only keyboard the Pico accepts.
-
-### Reconnection
-
-After a disconnect, keyboard sleep or a power cycle, the LED flashes briefly
-every 1.5 seconds while the Pico waits for the saved keyboard.
-**Press a key on the keyboard** (or switch it on) and it reconnects.
-
-- **BT Classic**: the keyboard connects to the Pico. Right after booting, the
-  Pico also tries to connect to the keyboard 3 times, 10 seconds apart.
-- **BLE**: the Pico connects as soon as the keyboard advertises, including
-  keyboards that change their Bluetooth address.
-
-### BOOTSEL Button
-
-| Action | Effect |
+| ファイル | 役割 |
 | --- | --- |
-| Short press | Next conversion mode: None → US → JIS → JIS → US → None (the LED blinks quickly 1 / 2 / 3 times). All keys are released first, and the mode is saved in flash |
-| Hold 3 seconds | Forget the saved keyboard and all pairing information, then start pairing (the LED blinks quickly 5 times). The conversion mode is kept |
+| `src/main.c` | メインループ、接続の状態遷移、LED、BOOTSEL |
+| `src/bt_host.c` | Bluetooth (Classic / BLE) の接続、ペアリング、再接続 |
+| `src/key_convert.c` | 変換モードと変換表 |
+| `src/usb_hid.c`, `src/usb_descriptors.c` | USB キーボード/マウスと送信キュー |
+| `src/settings.c` | 変換モードの保存 |
+| `include/config.h` | 設定 |
 
-Hold BOOTSEL to switch to a different keyboard, or when the saved keyboard was
-paired with another device in the meantime and no longer reconnects.
+ペアリング情報と変換モードはフラッシュの最後の領域に保存され、ファームウェアを更新しても残ります。変換モードは変えたときだけ書き込むので、フラッシュの寿命は気にしなくて大丈夫です。
 
-### Typing
+## 制限事項
 
-The conversion mode is chosen with the [BOOTSEL button](#bootsel-button) and
-shown in the [serial log](#serial-log) at startup and after every change:
+- つなげるキーボードは 1 台だけです。同時押しは 6 キーまでです。
+- ペアリングは、操作不要のもの (Just Works) か、キーボードで PIN/パスキーを入力するものだけに対応しています。
+- Shift の有無を入れ替えて送る記号 (例: US2JIS の `@`) を押している間は、PC からは Shift が逆に見えます。キーリピートで正しい文字を出すためです。
+- マウスはつなげません。
 
-| Mode | Keyboard | Computer set to | Keys |
-| --- | --- | --- | --- |
-| None (default) | any | any | Sent unchanged |
-| US → JIS | US layout | Japanese (JIS) | Converted as in the [US → JIS mapping](#key-mapping-us--jis) |
-| JIS → US | JIS layout | US | Converted as in the [JIS → US mapping](#key-mapping-jis--us) |
+## 開発について
 
-- **Ctrl+Space** toggles the IME (Hankaku/Zenkaku) in US → JIS mode. In the
-  other modes it is sent unchanged.
-- While Ctrl is held, keys are sent unconverted, so shortcuts keep their physical key.
-
-### LED
-
-| Pattern | Meaning |
-| --- | --- |
-| Slow blink (1 s) | Scanning for a keyboard (pairing) |
-| Fast blink (250 ms) | Keyboard found, connecting / pairing |
-| Short flash every 1.5 s | Waiting for the saved keyboard to reconnect |
-| Off | Connected (on with `LED_ON_WHEN_CONNECTED`) |
-| Brief flash (50 ms) | Key activity (only with `BLINK_MODE`; a brief off with `LED_ON_WHEN_CONNECTED`) |
-| 3 / 4 quick blinks | Connected over BT Classic / BLE |
-| 1 / 2 / 3 quick blinks | BOOTSEL pressed: conversion mode is now None / US → JIS / JIS → US |
-| 5 quick blinks | BOOTSEL held: keyboard forgotten, pairing mode |
-| Very slow blink (2 s) | No keyboard found, retrying in 5 s |
-
-### Serial Log
-
-The Pico shows up as a USB keyboard/mouse **and** a USB serial port (any baud
-rate). The log is also printed on UART0 (GP0 = TX, 115200 baud). The firmware
-waits 3 seconds after power-up so that there is time to open a serial monitor.
-
-## Key Mapping (US → JIS)
-
-Same as `us_to_jis_map` in [`src/key_convert.c`](src/key_convert.c):
-
-| Char | US HID | US Shift | JIS HID (JIS key) | JIS Shift |
-| --- | --- | --- | --- | --- |
-| `@` | 0x1F (2) | Yes | 0x2F (`@`) | No |
-| `^` | 0x23 (6) | Yes | 0x2E (`^`) | No |
-| `&` | 0x24 (7) | Yes | 0x23 (6) | Yes |
-| `*` | 0x25 (8) | Yes | 0x34 (`:`) | Yes |
-| `(` | 0x26 (9) | Yes | 0x25 (8) | Yes |
-| `)` | 0x27 (0) | Yes | 0x26 (9) | Yes |
-| `_` | 0x2D (`-`) | Yes | 0x87 (RO) | Yes |
-| `=` | 0x2E (`=`) | No | 0x2D (`-`) | Yes |
-| `+` | 0x2E (`=`) | Yes | 0x33 (`;`) | Yes |
-| `[` | 0x2F (`[`) | No | 0x30 (`[`) | No |
-| `{` | 0x2F (`[`) | Yes | 0x30 (`[`) | Yes |
-| `]` | 0x30 (`]`) | No | 0x31 (`]`) | No |
-| `}` | 0x30 (`]`) | Yes | 0x31 (`]`) | Yes |
-| `\` | 0x31 (`\`) | No | 0x87 (RO) | No |
-| `\|` | 0x31 (`\`) | Yes | 0x89 (YEN) | Yes |
-| `:` | 0x33 (`;`) | Yes | 0x34 (`:`) | No |
-| `'` | 0x34 (`'`) | No | 0x24 (7) | Yes |
-| `"` | 0x34 (`'`) | Yes | 0x1F (2) | Yes |
-| `` ` `` | 0x35 (`` ` ``) | No | 0x2F (`@`) | Yes |
-| `~` | 0x35 (`` ` ``) | Yes | 0x2E (`^`) | Yes |
-
-All other keys (letters, digits, `! # $ % ; , . / < > ?`, function keys, …)
-are sent unchanged.
-
-## Key Mapping (JIS → US)
-
-Same as `jis_to_us_map` in [`src/key_convert.c`](src/key_convert.c):
-
-| Char | JIS HID (JIS key) | JIS Shift | US HID (US key) | US Shift |
-| --- | --- | --- | --- | --- |
-| `"` | 0x1F (2) | Yes | 0x34 (`'`) | Yes |
-| `&` | 0x23 (6) | Yes | 0x24 (7) | Yes |
-| `'` | 0x24 (7) | Yes | 0x34 (`'`) | No |
-| `(` | 0x25 (8) | Yes | 0x26 (9) | Yes |
-| `)` | 0x26 (9) | Yes | 0x27 (0) | Yes |
-| (none) | 0x27 (0) | Yes | nothing is sent | – |
-| `=` | 0x2D (`-`) | Yes | 0x2E (`=`) | No |
-| `^` | 0x2E (`^`) | No | 0x23 (6) | Yes |
-| `~` | 0x2E (`^`) | Yes | 0x35 (`` ` ``) | Yes |
-| `¥` (sent as `\`) | 0x89 (YEN) | No | 0x31 (`\`) | No |
-| `\|` | 0x89 (YEN) | Yes | 0x31 (`\`) | Yes |
-| `@` | 0x2F (`@`) | No | 0x1F (2) | Yes |
-| `` ` `` | 0x2F (`@`) | Yes | 0x35 (`` ` ``) | No |
-| `[` | 0x30 (`[`) | No | 0x2F (`[`) | No |
-| `{` | 0x30 (`[`) | Yes | 0x2F (`[`) | Yes |
-| `]` | 0x32 or 0x31 (`]`) | No | 0x30 (`]`) | No |
-| `}` | 0x32 or 0x31 (`]`) | Yes | 0x30 (`]`) | Yes |
-| `+` | 0x33 (`;`) | Yes | 0x2E (`=`) | Yes |
-| `:` | 0x34 (`:`) | No | 0x33 (`;`) | Yes |
-| `*` | 0x34 (`:`) | Yes | 0x25 (8) | Yes |
-| `\` | 0x87 (RO) | No | 0x31 (`\`) | No |
-| `_` | 0x87 (RO) | Yes | 0x2D (`-`) | Yes |
-
-All other keys (letters, digits, `! # $ % - ; , . / < > ?`, function keys, …)
-are sent unchanged. That includes Hankaku/Zenkaku (0x35), which types `` ` ``
-on a computer set to the US layout, and Henkan, Muhenkan and Kana.
-
-## Configuration
-
-Settings are in [`include/config.h`](include/config.h):
-
-| Setting | Default | Meaning |
-| --- | --- | --- |
-| `SCAN_MODE` | `SCAN_MODE_BOTH` | `SCAN_MODE_BT_CLASSIC`, `SCAN_MODE_BLE`, or `SCAN_MODE_BOTH` (Classic scan for 10 s, then BLE for 15 s) |
-| `DEFAULT_CONVERT_MODE` | `KC_MODE_NONE` | Conversion mode until one is chosen with BOOTSEL: `KC_MODE_NONE`, `KC_MODE_US2JIS` or `KC_MODE_JIS2US` |
-| `LED_ON_WHEN_CONNECTED` | `0` | `1` keeps the LED on while connected (default: off, so it does not light all the time) |
-| `BLINK_MODE` | `0` | `1` pulses the LED briefly on every key press while connected |
-| `DEBUG_MODE` | `0` | `1` also logs every key event and raw report |
-| `USB_VID` / `USB_PID` | `0xCafe` / `0x4A15` | USB IDs. `0xCafe` is the TinyUSB test VID, fine for personal use |
-| `BOOTSEL_LONG_PRESS_MS` | `3000` | How long to hold BOOTSEL to start re-pairing |
-| `BOOTSEL_DEBOUNCE_MS` | `30` | BOOTSEL presses and releases shorter than this are ignored |
-
-`SCAN_MODE` and `DEBUG_MODE` can also be set when configuring:
-`cmake -S . -B build -DUS2JIS_SCAN_MODE=SCAN_MODE_BLE -DUS2JIS_DEBUG_MODE=1`.
-Timeouts and LED timings are also in `config.h`.
-
-## Troubleshooting
-
-- **The keyboard is not found**: make sure it is in pairing mode while the LED
-  blinks slowly. If it was paired with the Pico before, hold BOOTSEL for 3 s first.
-  Try `SCAN_MODE_BT_CLASSIC` or `SCAN_MODE_BLE` if the keyboard supports both.
-- **The saved keyboard does not reconnect** (short flashes forever): press a
-  key on it. If it was paired with another device meanwhile, hold BOOTSEL for
-  3 s and pair again.
-- **Wrong symbols**: check the conversion mode (each BOOTSEL press shows the
-  new mode with 1 / 2 / 3 blinks, and the serial log names it). US → JIS needs a
-  US keyboard and a computer set to Japanese (JIS); JIS → US needs a JIS
-  keyboard and a computer set to US.
-- **Ctrl+Space does not switch the IME**: it works in US → JIS mode only. Check
-  that the IME reacts to the Hankaku/Zenkaku key.
-- **A key seems stuck**: unplug the Pico and plug it in again. A BOOTSEL press
-  also releases all keys, but it changes the conversion mode.
-- **Anything else**: open the serial log (set `DEBUG_MODE` to `1` for details).
-
-## How It Works
-
-```text
-Bluetooth keyboard ──BTstack──▶ key_convert ──TinyUSB──▶ computer
-  (Classic / BLE)               none / US→JIS /          (HID keyboard + mouse, CDC log)
-                                JIS→US
-```
-
-Everything runs in one main loop (`pico_cyw43_arch_poll`), so Bluetooth
-callbacks can update the USB reports without locking. Key sequences such as
-"release Shift, press @" are queued with a short gap between reports instead of
-blocking delays.
-
-```text
-.
-├── CMakeLists.txt
-├── pico_sdk_import.cmake
-├── include/
-│   ├── config.h            User settings and timing constants
-│   ├── app.h               Connection states, callbacks from bt_host to main
-│   ├── bt_host.h
-│   ├── key_convert.h
-│   ├── settings.h
-│   ├── usb_hid.h
-│   ├── cdc_stdio.h
-│   ├── btstack_config.h    BTstack configuration
-│   └── tusb_config.h       TinyUSB configuration
-└── src/
-    ├── main.c              Main loop, connection state machine, LED, BOOTSEL
-    ├── bt_host.c           Classic inquiry + L2CAP HID channels, BLE scan + pairing +
-    │                       HID-over-GATT client, saved keyboard and reconnection
-    ├── key_convert.c       Conversion modes, US→JIS / JIS→US tables, Ctrl+Space IME toggle,
-    │                       Shift handling
-    ├── settings.c          Conversion mode saved in flash
-    ├── usb_hid.c           Keyboard/mouse reports and the send queue
-    ├── usb_descriptors.c   USB descriptors: CDC (log) + HID (keyboard ID 1, mouse ID 2)
-    └── cdc_stdio.c         printf() → USB CDC
-```
-
-- **JIS keys**: the keyboard report descriptor allows usages 0x00–0xFF, so the
-  RO (0x87) and YEN (0x89) keys can be sent.
-- **Release tracking**: every key is released with the exact code it was pressed with,
-  even if Shift changes in between.
-- **Key repeat**: a key that needs another Shift state on the computer (e.g. `@`
-  in US → JIS: Shift+2 on the keyboard, the JIS `@` key without Shift) is held
-  with that Shift state, so the computer's key repeat types the right character.
-  While it is held, the computer sees that Shift state, not the keyboard's. It
-  ends when the key is released, another key is pressed or a modifier changes.
-  If a held key would stand for another character after a Shift/Ctrl change
-  (e.g. JIS → US: `2` held, then Shift), it is released on the computer so that
-  it does not repeat the wrong character.
-- **Pairing data**: link keys, BLE bonding information, the saved keyboard and
-  the conversion mode are stored in the last flash sectors (BTstack storage of the Pico SDK). They survive
-  firmware updates and are only lost on a full flash erase.
-
-## Known Limitations
-
-- Only one keyboard is connected and remembered at a time.
-- BT Classic keyboards are read as boot-style reports (report ID 1, 8 bytes).
-- 6-key rollover (no NKRO).
-- Pairing uses "Just Works" or a PIN/passkey typed on the keyboard. Keyboards
-  that require the host to display or confirm a code may not pair.
-- No separate mouse: only one Bluetooth device is connected, and it is meant to be
-  the keyboard. Pointer input is passed through only for BLE keyboards with a
-  built-in trackpad or pointing stick (not tested).
-
-## Development
-
-Most of the code in this project was written with [Claude Code](https://claude.com/claude-code) (Anthropic's AI coding assistant), then reviewed and tested on real hardware before being committed.
-Commits made with Claude Code carry a `Co-Authored-By: Claude` trailer.
+コードの大部分は [Claude Code](https://claude.com/claude-code) (Anthropic の AI コーディングアシスタント) で書いています。
