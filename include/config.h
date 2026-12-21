@@ -15,16 +15,23 @@
 #define DEBUG_MODE 0  // 1 = verbose serial log (key events, raw reports)
 #endif
 
+#ifndef LED_ON_WHEN_CONNECTED
+#define LED_ON_WHEN_CONNECTED 0  // 0 = LED off while connected, 1 = LED on while connected
+#endif
+
 #ifndef BLINK_MODE
-#define BLINK_MODE 1  // 0 = solid LED while connected (no keypress blinks)
+#define BLINK_MODE 0  // 1 = brief LED pulse on every key press while connected
 #endif
 
 #ifndef SCAN_MODE
 #define SCAN_MODE SCAN_MODE_BOTH  // SCAN_MODE_BT_CLASSIC / SCAN_MODE_BLE / SCAN_MODE_BOTH
 #endif
 
-#ifndef US_TO_JIS
-#define US_TO_JIS 1  // 1 = convert US keyboard layout to JIS
+// Conversion mode used until one is chosen with the BOOTSEL button (the chosen
+// mode is saved in flash): KC_MODE_NONE / KC_MODE_US2JIS / KC_MODE_JIS2US
+// (names from key_convert.h)
+#ifndef DEFAULT_CONVERT_MODE
+#define DEFAULT_CONVERT_MODE KC_MODE_NONE
 #endif
 
 // === USB identity ===
@@ -54,12 +61,15 @@
 #define BLE_RECONNECT_SETUP_TIMEOUT_MS 30000      // connected -> HID service ready
 
 // === BOOTSEL button ===
-// Short press: reboot. Hold this long: forget the keyboard and start pairing.
+// Short press: next conversion mode. Hold this long: forget the keyboard and start pairing.
 #define BOOTSEL_LONG_PRESS_MS 3000
+// A press or release counts only after the button reads the same for this long
+// (ignores contact bounce and single-sample glitches; sampled every 10 ms)
+#define BOOTSEL_DEBOUNCE_MS 30
 
 // === LED timing ===
 #define LED_CELEBRATION_BLINK_MS 150
-#define LED_ACTIVITY_OFF_MS 50
+#define LED_ACTIVITY_PULSE_MS 50  // BLINK_MODE: LED pulse length on a key press
 #define LED_SCAN_BLINK_MS 1000
 #define LED_CONNECT_BLINK_MS 250
 #define LED_FAILED_BLINK_MS 2000

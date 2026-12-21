@@ -2,7 +2,8 @@
 
 // Unified Bluetooth HID bridge for Raspberry Pi Pico W (Pico SDK version)
 //
-// Bluetooth keyboard (BT Classic or BLE) -> US→JIS conversion -> USB HID
+// Bluetooth keyboard (BT Classic or BLE) -> layout conversion
+// (none / US→JIS / JIS→US) -> USB HID
 //
 // Everything runs in one main loop (CYW43 "poll" architecture):
 //   cyw43_arch_poll()  - BTstack / CYW43 events (calls into bt_host.c)
@@ -20,10 +21,10 @@
 #include "hardware/structs/ioqspi.h"
 #include "hardware/structs/sio.h"
 #include "hardware/sync.h"
-#include "hardware/watchdog.h"
 #include "key_convert.h"
 #include "pico/cyw43_arch.h"
 #include "pico/stdlib.h"
+#include "settings.h"
 #include "tusb.h"
 #include "usb_hid.h"
 
@@ -65,8 +66,8 @@ static void set_state(connection_state_t state) {
 typedef struct {
     uint32_t timer;
     bool state;
-    uint32_t off_time;
-    bool blinking;
+    uint32_t pulse_end;  // end of the key activity pulse
+    bool blinking;       // key activity pulse running
     int celebration_blinks;
     uint32_t celebration_timer;
 } led_state_t;
@@ -88,8 +89,8 @@ static void led_flush(void) {
 }
 
 /**
- * Initiates LED celebration blink pattern
- * (6 for Classic, 8 for BLE; handled in handle_led_patterns()).
+ * Initiates LED celebration blink pattern: count / 2 quick flashes
+ * (e.g. 6 = 3 flashes for Classic; handled in handle_led_patterns()).
  */
 static void celebration_blinks(int count) {
     led.celebration_blinks = count;
@@ -98,14 +99,15 @@ static void celebration_blinks(int count) {
 }
 
 /**
- * Brief LED off pulse to indicate keyboard activity (BLINK_MODE only).
+ * Brief LED pulse to indicate keyboard activity (BLINK_MODE only): a flash
+ * while the LED is off when connected, a brief off with LED_ON_WHEN_CONNECTED.
  */
 void led_activity(void) {
     if (BLINK_MODE && led.celebration_blinks == 0 &&
         (connection_state == CLASSIC_CONNECTED || connection_state == BLE_CONNECTED)) {
-        led_write(false);
+        led_write(!LED_ON_WHEN_CONNECTED);
         led.blinking = true;
-        led.off_time = millis() + LED_ACTIVITY_OFF_MS;
+        led.pulse_end = millis() + LED_ACTIVITY_PULSE_MS;
     }
 }
 
@@ -119,24 +121,26 @@ static void blink_every(uint32_t now, uint32_t period_ms) {
 
 /**
  * LED status patterns:
- *   celebration blinks on connection, brief off pulse on activity,
- *   slow blink (scanning), fast blink (connecting), solid (connected),
- *   very slow blink (failed/disconnected)
+ *   celebration blinks on connection / BOOTSEL, brief pulse on activity,
+ *   slow blink (scanning), fast blink (connecting), off (connected; on with
+ *   LED_ON_WHEN_CONNECTED), very slow blink (failed/disconnected)
  */
 static void handle_led_patterns(uint32_t now) {
     if (led.celebration_blinks > 0) {
         if (now - led.celebration_timer >= LED_CELEBRATION_BLINK_MS) {
             led.celebration_blinks--;
-            led_write(led.celebration_blinks % 2 == 0);
+            // The last step is left to the state pattern below, so that no
+            // short flash is shown when the LED is off in that state
+            if (led.celebration_blinks > 0) led_write(led.celebration_blinks % 2 == 0);
             led.celebration_timer = now;
         }
         return;
     }
 
-    if (led.blinking && (int32_t)(now - led.off_time) >= 0) {
-        led_write(true);  // Turn back ON after brief off period
+    // Key activity pulse: keep it until it ends, then the state pattern resumes
+    if (led.blinking) {
+        if ((int32_t)(now - led.pulse_end) < 0) return;
         led.blinking = false;
-        return;
     }
 
     switch (connection_state) {
@@ -154,7 +158,7 @@ static void handle_led_patterns(uint32_t now) {
             break;
         case CLASSIC_CONNECTED:
         case BLE_CONNECTED:
-            if (!led.blinking) led_write(true);
+            led_write(LED_ON_WHEN_CONNECTED);
             break;
         case BOTH_FAILED:
         case DISCONNECTED:
@@ -405,10 +409,27 @@ static bool __no_inline_not_in_flash_func(get_bootsel_button)(void) {
     return button_state;
 }
 
+// Debounced BOOTSEL state: changes only after the raw reading has stayed the
+// same for BOOTSEL_DEBOUNCE_MS.
+static bool bootsel_debounced(uint32_t now) {
+    static bool stable = false;
+    static bool last_raw = false;
+    static uint32_t raw_since = 0;
+
+    bool raw = get_bootsel_button();
+    if (raw != last_raw) {
+        last_raw = raw;
+        raw_since = now;
+    } else if (raw != stable && now - raw_since >= BOOTSEL_DEBOUNCE_MS) {
+        stable = raw;
+    }
+    return stable;
+}
+
 /**
  * BOOTSEL
- *   short press + release: release all keys and mouse buttons, then reboot
- *                          (cleanest way to restart the Bluetooth stack)
+ *   short press + release: next conversion mode (None -> US2JIS -> JIS2US -> None),
+ *                          saved in flash; the LED blinks 1 / 2 / 3 times
  *   hold BOOTSEL_LONG_PRESS_MS: forget the saved keyboard and start pairing
  */
 static void handle_bootsel_button(uint32_t now) {
@@ -416,7 +437,7 @@ static void handle_bootsel_button(uint32_t now) {
     static bool long_press_handled = false;
     static uint32_t press_start = 0;
 
-    if (get_bootsel_button()) {
+    if (bootsel_debounced(now)) {
         if (!pressed) {
             pressed = true;
             long_press_handled = false;
@@ -433,20 +454,11 @@ static void handle_bootsel_button(uint32_t now) {
     pressed = false;
     if (long_press_handled) return;
 
-    printf("\nBOOTSEL pressed - rebooting device...\n");
-
-    kb_release_all();
-    mouse_release_all();
-
-    // Give USB time to deliver the release reports and the message
-    uint32_t start = millis();
-    while (millis() - start < 100) {
-        tud_task();
-        usb_hid_task();
-    }
-
-    watchdog_reboot(0, 0, 0);
-    while (true) tight_loop_contents();
+    kc_mode_t mode = (kc_mode_t)((kc_get_mode() + 1) % KC_MODE_COUNT);
+    kc_set_mode(mode);  // releases all keys first
+    settings_save_convert_mode(mode);
+    printf("\nBOOTSEL pressed - conversion mode: %s\n", kc_mode_name(mode));
+    celebration_blinks(2 * ((int)mode + 1));  // 1 / 2 / 3 blinks: None / US2JIS / JIS2US
 }
 
 // =============================================================================
@@ -474,14 +486,14 @@ int main(void) {
 
     printf("=== UNIFIED BLUETOOTH HID BRIDGE (Pico SDK) ===\n");
     printf("Scan mode: %s\n", scan_mode_name());
-    printf("US to JIS conversion: %s\n", US_TO_JIS ? "ENABLED" : "DISABLED");
+    kc_set_mode(settings_load_convert_mode());  // flash storage is ready after cyw43_arch_init()
+    printf("Conversion mode: %s (press BOOTSEL to change)\n", kc_mode_name(kc_get_mode()));
 
     // Start with LED on to show we're alive
     led.timer = millis();
     led.state = true;
     led_write(true);
 
-    kc_reset();
     printf("Starting Bluetooth stack initialization...\n");
     bt_host_init();
     set_state(INIT);

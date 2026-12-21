@@ -12,8 +12,8 @@
 #include "key_convert.h"
 #include "usb_hid.h"
 
-#define LOCAL_NAME "PicoW US2JIS 00:00:00:00:00:00"  // zeros are replaced by the BD_ADDR
-#define BLE_GAP_DEVICE_NAME "PicoW US2JIS"
+#define LOCAL_NAME "Pico USJIS 00:00:00:00:00:00"  // zeros are replaced by the BD_ADDR
+#define BLE_GAP_DEVICE_NAME "Pico USJIS"
 #define HID_L2CAP_MTU 48
 
 static btstack_packet_callback_registration_t hci_event_callback_registration;

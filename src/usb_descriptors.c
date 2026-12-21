@@ -82,11 +82,11 @@ uint8_t const* tud_descriptor_configuration_cb(uint8_t index) {
 
 static const char* const string_desc_arr[] = {
     NULL,                                // 0: language (handled below)
-    "picow_bt_us2jis",                  // 1: Manufacturer
-    "Pico W Bluetooth to USB (US2JIS)",  // 2: Product
+    "pico_bt_usjis",                     // 1: Manufacturer
+    "Pico Bluetooth to USB (US/JIS)",    // 2: Product
     NULL,                                // 3: Serial (unique board id)
-    "US2JIS Serial",                     // 4: CDC interface
-    "US2JIS Keyboard",                   // 5: HID interface
+    "USJIS Serial",                      // 4: CDC interface
+    "USJIS Keyboard",                    // 5: HID interface
 };
 
 static uint16_t desc_str[33];
