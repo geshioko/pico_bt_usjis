@@ -127,7 +127,9 @@ static void blink_every(uint32_t now, uint32_t period_ms) {
  */
 static void handle_led_patterns(uint32_t now) {
     if (led.celebration_blinks > 0) {
-        if (now - led.celebration_timer >= LED_CELEBRATION_BLINK_MS) {
+        // Signed: celebration_blinks() may have read millis() after this loop's
+        // `now` (BOOTSEL saves to flash first), which must not count as elapsed
+        if ((int32_t)(now - led.celebration_timer) >= LED_CELEBRATION_BLINK_MS) {
             led.celebration_blinks--;
             // The last step is left to the state pattern below, so that no
             // short flash is shown when the LED is off in that state
